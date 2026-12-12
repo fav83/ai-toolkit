@@ -1,0 +1,30 @@
+name: catalogue-vpn
+services:
+  gluetun:
+    image: qmcgaw/gluetun@sha256:588669f087afa1c57199bd82dcb9160a141cf1285a3eb8a0baa0d513feca98fa
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "127.0.0.1:18888:8888/tcp"
+    volumes:
+      - type: bind
+        source: ${MULLVAD_WIREGUARD_CONFIG:?Set the absolute path to a private Mullvad WireGuard config}
+        target: /gluetun/wireguard/wg0.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      VPN_SERVICE_PROVIDER: custom
+      VPN_TYPE: wireguard
+      HTTPPROXY: "on"
+      HTTPPROXY_LOG: "off"
+      HTTPPROXY_STEALTH: "on"
+      FIREWALL: "on"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"

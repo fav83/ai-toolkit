@@ -1,0 +1,4 @@
+interface:
+  display_name: "CB Mullvad VPN"
+  short_description: "Connect, disconnect, or check the Mullvad proxy"
+  default_prompt: "Use $cb-vpn to check the Mullvad proxy on dev-cloud-box."
