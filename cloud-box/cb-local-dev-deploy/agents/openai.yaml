@@ -1,0 +1,4 @@
+interface:
+  display_name: "CB Local Dev Deploy"
+  short_description: "Deploy private Linux previews and clean up old builds"
+  default_prompt: "Use $cb-local-dev-deploy to deploy this app locally on dev-cloud-box, verify its private URL, and keep only the active build."
