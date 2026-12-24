@@ -1,4 +1,4 @@
 interface:
   display_name: "CB Environment Update"
-  short_description: "Update Codex and Paseo, then restart and verify"
-  default_prompt: "Use $cb-env-update to update Codex and Paseo on dev-cloud-box, restart the daemon, and verify the running versions."
+  short_description: "Update Codex, Claude Code, and Paseo, then verify"
+  default_prompt: "Use $cb-env-update to update Codex, Claude Code, and Paseo on dev-cloud-box, restart if needed, and verify the running versions."
