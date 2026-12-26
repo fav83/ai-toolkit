@@ -1,24 +1,26 @@
 ---
 name: cb-vpn
-description: Connect, disconnect, or check the shared Mullvad VPN proxy on dev-cloud-box. Use for cloud box VPN requests involving Mullvad or the local Gluetun proxy.
+description: Connect, disconnect, check or switch the shared Mullvad proxy on dev-cloud-box. List locations or refresh Gluetun's server directory.
 ---
 
-# Control the Mullvad proxy
+# Mullvad on dev-cloud-box
 
-Run the requested action on `dev-cloud-box`. Use `status` if the user only asks about connectivity or invokes the skill without an action. A disconnect interrupts all proxy clients, including catalogue imports. Only change state when requested.
+Default to `vpn status`. Change the connection only on request. If `vpn` is unavailable, use `~/.codex/skills/cb-vpn/scripts/vpn.py`.
 
-```bash
-~/.codex/skills/cb-vpn/scripts/vpn.py status
-~/.codex/skills/cb-vpn/scripts/vpn.py connect
-~/.codex/skills/cb-vpn/scripts/vpn.py disconnect
-```
+- List cached locations with `vpn countries`, `vpn cities DE`, or `vpn servers DE Berlin`. Refresh while connected with `vpn refresh`.
+- Select a location with `vpn connect DE` or `vpn connect DE Berlin`. Quote multiword names. Use exact hostnames for specific servers, e.g. `vpn switch de-ber-wg-002`.
+- `vpn connect` reuses the last selection. Switching and `vpn disconnect` interrupt clients. Avoid both during imports. Never bypass busy checks.
 
-The helper needs access to the local Docker socket and loopback network. Use execution-tool elevation when sandboxed. It manages only the `gluetun` service in Compose project `catalogue-vpn`. The bundled manifest can recreate a missing service using the private profile at `~/.config/mullvad/wg0.conf`. Keep its contents out of chat and version control.
+Report the verified exit or any failure and rollback. Leave Tailscale, host routes and global proxy settings unchanged. Keep WireGuard credentials private.
 
-Report the verified state and exit server when available. If verification fails, report the error and treat the proxy as unverified. Never retry a VPN-only request over the direct connection.
-
-Connecting makes the HTTP proxy available at `http://127.0.0.1:18888`. Only clients configured for it use Mullvad. Leave host routes, Tailscale and global proxy settings unchanged. For a requested HTTPS fetch after verification, use explicit proxy settings so `NO_PROXY` cannot bypass the tunnel.
+Only explicit proxy clients use Mullvad. Verify the exit before VPN-only requests. Never fall back to a direct connection.
 
 ```bash
 curl -q --fail --proxy http://127.0.0.1:18888 --noproxy '' --proto '=https' -- "$url"
 ```
+
+## First install
+
+Run `cloud-box/cb-vpn/scripts/install.sh` from the toolkit root. It checks Python 3, curl, ss, local Docker Compose and TUN, fetches the pinned image if needed and installs `~/.local/bin/vpn`.
+
+Keep the private Mullvad WireGuard profile at `~/.config/mullvad/wg0.conf` (mode `600`). Specify a location on first connect, then run `vpn refresh`.

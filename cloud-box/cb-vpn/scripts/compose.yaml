@@ -11,14 +11,24 @@ services:
       - "127.0.0.1:18888:8888/tcp"
     volumes:
       - type: bind
-        source: ${MULLVAD_WIREGUARD_CONFIG:?Set the absolute path to a private Mullvad WireGuard config}
+        source: ${MULLVAD_DEVICE_CONFIG:?Use the vpn helper to prepare a device-only profile}
         target: /gluetun/wireguard/wg0.conf
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${MULLVAD_SERVER_DIR:?Set the persistent Gluetun server directory}
+        target: /gluetun/servers
+        bind:
+          create_host_path: false
     environment:
-      VPN_SERVICE_PROVIDER: custom
+      VPN_SERVICE_PROVIDER: mullvad
       VPN_TYPE: wireguard
+      SERVER_COUNTRIES: "${MULLVAD_COUNTRY:-}"
+      SERVER_CITIES: "${MULLVAD_CITY:-}"
+      SERVER_HOSTNAMES: "${MULLVAD_HOSTNAME:-}"
+      UPDATER_PERIOD: 480h
+      UPDATER_VPN_SERVICE_PROVIDERS: mullvad
       HTTPPROXY: "on"
       HTTPPROXY_LOG: "off"
       HTTPPROXY_STEALTH: "on"
