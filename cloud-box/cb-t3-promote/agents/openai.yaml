@@ -1,0 +1,4 @@
+interface:
+  display_name: "CB T3 Promote"
+  short_description: "Continue a T3 side chat in a new sidebar thread"
+  default_prompt: "Use $cb-t3-promote to continue this conversation in a new top-level T3 thread."
