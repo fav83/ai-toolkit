@@ -48,6 +48,19 @@ Use `openclaw plugins inspect mullvad --runtime` and ask the main agent to check
 
 The socket accepts one newline-terminated JSON request per connection, up to 2048 bytes. Only members of the OpenClaw group and root can use it. The service validates action names and argument shapes, calls the fixed helper without a shell and suppresses raw helper errors. The agent has no tool for disconnecting, replacing keys, running commands or changing firewall rules. The operator remains responsible for protecting the helper and its Docker access.
 
+## Research skill
+
+The [Mullvad browser skill](skills/mullvad-browser/SKILL.md) guides the main agent through location selection, browser verification, bounded retries and restoration. Temporary research returns to the original server. An explicit request to stay connected elsewhere takes precedence.
+
+From this directory, as the OpenClaw account, install the skill into the main agent's workspace. This is separate from the system service installation.
+
+```bash
+openclaw skills install --agent main ./skills/mullvad-browser
+openclaw skills info --agent main mullvad-browser --json
+```
+
+Check that `eligible` and `modelVisible` are true. To update an existing installation, review any local edits first, then repeat the install with `--force`. If the running Gateway misses the change, use Refresh in Skills. In a new chat, ask for a read-only rehearsal of temporary regional research. Verify the agent identifies the starting server and explains how to check and restore it without switching during the rehearsal.
+
 ## Tests
 
 Run from this directory. Neither test suite requires a VPN or changes the host.
