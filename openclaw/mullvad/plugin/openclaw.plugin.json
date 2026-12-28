@@ -1,0 +1,11 @@
+{
+  "id": "mullvad",
+  "name": "Mullvad Browser VPN",
+  "description": "Select and verify the exit for the dedicated mullvad browser profile.",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "contracts": {
+    "tools": ["vpn_status", "vpn_countries", "vpn_cities", "vpn_servers", "vpn_connect"]
+  },
+  "configSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+}
