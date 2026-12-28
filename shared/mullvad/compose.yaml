@@ -1,4 +1,3 @@
-name: catalogue-vpn
 services:
   gluetun:
     image: qmcgaw/gluetun@sha256:588669f087afa1c57199bd82dcb9160a141cf1285a3eb8a0baa0d513feca98fa
@@ -27,7 +26,7 @@ services:
       SERVER_COUNTRIES: "${MULLVAD_COUNTRY:-}"
       SERVER_CITIES: "${MULLVAD_CITY:-}"
       SERVER_HOSTNAMES: "${MULLVAD_HOSTNAME:-}"
-      UPDATER_PERIOD: 480h
+      UPDATER_PERIOD: 24h
       UPDATER_VPN_SERVICE_PROVIDERS: mullvad
       HTTPPROXY: "on"
       HTTPPROXY_LOG: "off"

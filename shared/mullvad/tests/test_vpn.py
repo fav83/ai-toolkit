@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vpn
 
 
@@ -29,9 +29,11 @@ class VpnTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        paths = patch.multiple(vpn, STATE=root, SERVERS=root, LOCATION=root / "location.json",
+        self.install = vpn.Deployment("test-vpn", root)
+        self.install.servers.mkdir()
+        paths = patch.multiple(vpn, deployment=lambda: self.install,
                                PROFILE=root / "wg0.conf", DEVICE=root / "device.conf",
-                               CATALOGUE=root / "mullvad.json", IMPORT_LOCKS=(root / "import.lock", root / "other.lock"))
+                               IMPORT_LOCKS=(root / "import.lock", root / "other.lock"))
         paths.start()
         self.addCleanup(paths.stop)
         self.command = patch.object(vpn, "command", return_value="").start()
@@ -40,8 +42,8 @@ class VpnTests(unittest.TestCase):
         vpn.write_private(vpn.PROFILE, f"[Interface]\nPrivateKey = {self.key}\nAddress = 10.0.0.3/32, fd00::3/128\n"
                           "[Peer]\nPublicKey = fixed\nEndpoint = 192.0.2.1:51820\n")
         self.previous = {"hostname": "sk-bts-wg-001"}
-        vpn.LOCATION.write_text(json.dumps(self.previous))
-        vpn.CATALOGUE.write_text(json.dumps({"timestamp": int(time.time()), "servers": ROWS}))
+        self.install.location.write_text(json.dumps(self.previous))
+        self.install.catalogue.write_text(json.dumps({"timestamp": int(time.time()), "servers": ROWS}))
 
     def test_device_file_contains_only_private_interface_and_ipv4(self):
         vpn.prepare_device()
@@ -74,20 +76,20 @@ class VpnTests(unittest.TestCase):
             self.assertEqual(args[args.index("--noproxy") + 1], "")
 
     def test_first_connection_needs_a_location_and_no_existing_state(self):
-        vpn.LOCATION.unlink()
+        self.install.location.unlink()
         with self.assertRaisesRegex(RuntimeError, "Choose a location"):
             vpn.connect("absent", None, None)
         self.command.assert_not_called()
         with patch.object(vpn, "verify_exit", return_value="de-ber-wg-001") as verify:
             vpn.connect("absent", "DE", "Berlin")
         verify.assert_called_once_with({"de-ber-wg-001", "de-ber-wg-002"})
-        self.assertEqual(json.loads(vpn.LOCATION.read_text()), {"country": "Germany", "city": "Berlin"})
+        self.assertEqual(json.loads(self.install.location.read_text()), {"country": "Germany", "city": "Berlin"})
 
     def test_success_persists_and_identical_request_skips_recreation(self):
         with patch.object(vpn, "verify_exit", return_value="de-ber-wg-002") as verify:
             vpn.connect("running", "DE", "Berlin")
             expected = {"country": "Germany", "city": "Berlin"}
-            self.assertEqual(json.loads(vpn.LOCATION.read_text()), expected)
+            self.assertEqual(json.loads(self.install.location.read_text()), expected)
             verify.assert_called_once_with({"de-ber-wg-001", "de-ber-wg-002"})
             self.command.reset_mock()
             vpn.connect("running", None, None)
@@ -98,7 +100,7 @@ class VpnTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Restored sk-bts-wg-001"):
                 vpn.connect("running", "DE", None)
             self.assertEqual(start.call_args.args[0], self.previous)
-        self.assertEqual(json.loads(vpn.LOCATION.read_text()), self.previous)
+        self.assertEqual(json.loads(self.install.location.read_text()), self.previous)
 
     def test_failed_rollback_or_failed_start_stops_the_proxy(self):
         for state, attempts in [("running", 2), ("exited", 1)]:
@@ -107,7 +109,7 @@ class VpnTests(unittest.TestCase):
                     vpn.connect(state, "DE", None)
                 self.assertEqual(start.call_count, attempts)
                 stop.assert_called_once()
-        self.assertEqual(json.loads(vpn.LOCATION.read_text()), self.previous)
+        self.assertEqual(json.loads(self.install.location.read_text()), self.previous)
 
     def test_import_lock_firewall_and_clients_prevent_switch(self):
         with vpn.IMPORT_LOCKS[1].open("w") as lock:
@@ -123,7 +125,7 @@ class VpnTests(unittest.TestCase):
     def stage_refresh(self, contents):
         def update(*args, **kwargs):
             if "run" in args:
-                self.assertIn(f"container:{vpn.CONTAINER}", args)
+                self.assertIn(f"container:{self.install.container}", args)
                 directory = Path(args[args.index("--mount") + 1].split(",")[1].removeprefix("src="))
                 (directory / "mullvad.json").write_text(json.dumps(contents))
                 (directory / "manifest.json").write_text('{"mullvad": {}}')
@@ -135,16 +137,16 @@ class VpnTests(unittest.TestCase):
         self.stage_refresh({"timestamp": int(time.time()), "servers": [*ROWS, extra]})
         with patch.object(vpn, "verify_exit"), patch.object(vpn, "listing"):
             vpn.refresh()
-        self.assertTrue((vpn.SERVERS / "manifest.json").exists())
+        self.assertTrue((self.install.servers / "manifest.json").exists())
         self.assertEqual(vpn.select(vpn.catalogue()[0], "FI"), {"country": "Finland"})
 
     def test_bad_refresh_preserves_cache(self):
-        before = vpn.CATALOGUE.read_bytes()
+        before = self.install.catalogue.read_bytes()
         for contents in ({"servers": ROWS, "timestamp": 100}, {"servers": [None]}, {"servers": []}):
             self.stage_refresh(contents)
             with patch.object(vpn, "verify_exit"), self.assertRaises(RuntimeError):
                 vpn.refresh()
-            self.assertEqual(vpn.CATALOGUE.read_bytes(), before)
+            self.assertEqual(self.install.catalogue.read_bytes(), before)
 
 
 if __name__ == "__main__":

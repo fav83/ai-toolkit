@@ -15,25 +15,60 @@ import tempfile
 import time
 from collections import Counter
 from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import cache
 
 PROFILE = Path.home() / ".config/mullvad/wg0.conf"
 DEVICE = PROFILE.with_name("device.conf")
-STATE = Path.home() / ".local/state/cb-vpn"
-SERVERS = STATE / "servers"
-CATALOGUE = SERVERS / "mullvad.json"
-LOCATION = STATE / "location.json"
 IMPORT_LOCKS = (
     Path.home() / "projects/ai-series-dir/.local/ingestion-locks/flickreels.lock",
     *Path.home().glob(".t3/worktrees/*/*/.local/ingestion-locks/flickreels.lock"),
 )
-PROJECT = "catalogue-vpn"
-CONTAINER = f"{PROJECT}-gluetun-1"
 PROXY = ("127.0.0.1", 18888)
 URL = f"http://{PROXY[0]}:{PROXY[1]}"
 DOCKER = ["docker", "--host", "unix:///var/run/docker.sock"]
 STOPPED = {"absent", "exited", "created"}
 ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
+
+
+@dataclass(frozen=True)
+class Deployment:
+    project: str
+    state: Path
+
+    @property
+    def container(self):
+        return f"{self.project}-gluetun-1"
+
+    @property
+    def servers(self):
+        return self.state / "servers"
+
+    @property
+    def catalogue(self):
+        return self.servers / "mullvad.json"
+
+    @property
+    def location(self):
+        return self.state / "location.json"
+
+
+@cache
+def deployment():
+    config = Path(__file__).resolve().with_name("deployment.json")
+    if not config.is_file():
+        raise RuntimeError("Missing deployment.json. Run the shared Mullvad installer on the target VM.")
+    settings = json.loads(config.read_text())
+    hostname = socket.gethostname()
+    if not isinstance(settings, dict) or settings.get("hostname") != hostname:
+        raise RuntimeError("This VPN installation belongs to another host.")
+    state = Path.home() / ".local/state"
+    if settings.get("profile") == "cloud-box" and hostname == "dev-cloud-box":
+        return Deployment("catalogue-vpn", state / "cb-vpn")
+    if settings.get("profile") == "openclaw" and hostname != "dev-cloud-box":
+        return Deployment("scout-vpn", state / "scout-vpn")
+    raise RuntimeError("Invalid Mullvad deployment profile for this host.")
 
 
 def command(*args, timeout=15, **kwargs):
@@ -43,11 +78,11 @@ def command(*args, timeout=15, **kwargs):
 
 def compose(*args, location=None):
     location = location or {}
-    env = dict(os.environ, MULLVAD_DEVICE_CONFIG=str(DEVICE), MULLVAD_SERVER_DIR=str(SERVERS),
+    env = dict(os.environ, MULLVAD_DEVICE_CONFIG=str(DEVICE), MULLVAD_SERVER_DIR=str(deployment().servers),
                MULLVAD_COUNTRY=location.get("country", ""), MULLVAD_CITY=location.get("city", ""),
                MULLVAD_HOSTNAME=location.get("hostname", ""))
     return command(*DOCKER, "compose", "--progress", "quiet", "--env-file", "/dev/null", "-f", "compose.yaml",
-                   "-p", PROJECT, *args, "gluetun", cwd=Path(__file__).resolve().parent,
+                   "-p", deployment().project, *args, "gluetun", cwd=Path(__file__).resolve().parent,
                    env=env, timeout=100)
 
 
@@ -91,12 +126,12 @@ def read_directory(path):
 
 
 def catalogue():
-    if not CATALOGUE.exists():
+    if not deployment().catalogue.exists():
         image = compose("config", "--images")
         command(*DOCKER, "run", "--pull", "never", "--rm", "--network", "none",
-                "--mount", f"type=bind,src={SERVERS},dst=/gluetun/servers",
+                "--mount", f"type=bind,src={deployment().servers},dst=/gluetun/servers",
                 image, "format-servers", "-mullvad")
-    return read_directory(CATALOGUE)
+    return read_directory(deployment().catalogue)
 
 
 def code(row):
@@ -152,8 +187,8 @@ def state():
     if not row:
         return "absent"
     name, status = row.split()
-    if name != CONTAINER:
-        raise RuntimeError(f"Unexpected container in {PROJECT}.")
+    if name != deployment().container:
+        raise RuntimeError(f"Unexpected container in {deployment().project}.")
     return status
 
 
@@ -192,7 +227,7 @@ def idle_proxy(current):
                 raise RuntimeError("A FlickReels import is active. Wait for it to finish.") from None
         if current == "running":
             for tool in ("iptables", "ip6tables"):
-                rules = command(*DOCKER, "exec", CONTAINER, tool, "-S", "OUTPUT")
+                rules = command(*DOCKER, "exec", deployment().container, tool, "-S", "OUTPUT")
                 if "flickreels-metadata-https-egress" in rules:
                     raise RuntimeError("An import owns the proxy firewall. Wait for its cleanup.")
         if command("ss", "-Hnt", "state", "established", f"( dport = :{PROXY[1]} or sport = :{PROXY[1]} )"):
@@ -202,18 +237,18 @@ def idle_proxy(current):
 
 def refresh():
     verify_exit()
-    with tempfile.TemporaryDirectory(dir=STATE) as staging:
-        command(*DOCKER, "run", "--pull", "never", "--rm", "--network", f"container:{CONTAINER}",
+    with tempfile.TemporaryDirectory(dir=deployment().state) as staging:
+        command(*DOCKER, "run", "--pull", "never", "--rm", "--network", f"container:{deployment().container}",
                 "--mount", f"type=bind,src={staging},dst=/gluetun/servers",
                 compose("config", "--images"), "update", "-providers", "mullvad", timeout=120)
         updated = Path(staging) / "mullvad.json"
         _, timestamp = read_directory(updated)
         if abs(time.time() - timestamp) > 600:
             raise RuntimeError("Gluetun did not return a fresh server list. Existing cache retained.")
-        manifest = SERVERS / "manifest.json"
+        manifest = deployment().servers / "manifest.json"
         if not manifest.exists():
             (Path(staging) / "manifest.json").replace(manifest)
-        updated.replace(CATALOGUE)
+        updated.replace(deployment().catalogue)
     listing("refresh", None, None)
 
 
@@ -237,7 +272,8 @@ def start(location, expected):
 
 def connect(current, target, city):
     rows, _ = catalogue()
-    saved = json.loads(LOCATION.read_text()) if LOCATION.exists() else None
+    location_file = deployment().location
+    saved = json.loads(location_file.read_text()) if location_file.exists() else None
     location = select(rows, target, city) if target else saved
     expected = hostnames(rows, location or {})
     if current == "running" and location == saved:
@@ -246,7 +282,7 @@ def connect(current, target, city):
     with idle_proxy(current):
         try:
             server = start(location, expected)
-            write_private(LOCATION, json.dumps(location) + "\n")
+            write_private(location_file, json.dumps(location) + "\n")
             return server
         except (*ERRORS, KeyboardInterrupt) as error:
             if current not in STOPPED and saved:
@@ -287,7 +323,7 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Manage the shared Mullvad proxy on dev-cloud-box.")
+    parser = argparse.ArgumentParser(description="Manage the local Mullvad browser and HTTP proxy.")
     parser.set_defaults(target=None, city=None)
     actions = parser.add_subparsers(dest="action")
     actions.add_parser("status", help="Verify the current exit (default)")
@@ -302,11 +338,9 @@ def main():
     actions.add_parser("disconnect", help="Stop the shared proxy")
     actions.add_parser("refresh", help="Refresh Gluetun's server list over the connected VPN")
     args = parser.parse_args()
-    if socket.gethostname() != "dev-cloud-box":
-        raise RuntimeError("Run this helper on dev-cloud-box.")
     os.umask(0o077)
-    SERVERS.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (STATE / "operation.lock").open("a") as lock:
+    deployment().servers.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (deployment().state / "operation.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -318,4 +352,4 @@ if __name__ == "__main__":
     try:
         main()
     except ERRORS as error:
-        sys.exit(f"cb-vpn failed. {error}")
+        sys.exit(f"Mullvad VPN failed. {error}")

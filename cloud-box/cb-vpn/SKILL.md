@@ -21,6 +21,6 @@ curl -q --fail --proxy http://127.0.0.1:18888 --noproxy '' --proto '=https' -- "
 
 ## First install
 
-Run `cloud-box/cb-vpn/scripts/install.sh` from the toolkit root. It checks Python 3, curl, ss, local Docker Compose and TUN, fetches the pinned image if needed and installs `~/.local/bin/vpn`.
+Run `cloud-box/cb-vpn/scripts/install.sh` from the toolkit root. This calls `shared/mullvad/install.sh cloud-box dev-cloud-box` to install the common helper and this skill. The launcher remains `~/.local/bin/vpn`.
 
 Keep the private Mullvad WireGuard profile at `~/.config/mullvad/wg0.conf` (mode `600`). Specify a location on first connect, then run `vpn refresh`.

@@ -16,12 +16,12 @@ For example, call `vpn_connect` with `{"country":"DE","city":"Berlin"}`, then ch
 
 - Linux with systemd, Python 3.12, and an existing OpenClaw installation. Tested with OpenClaw 2026.12.21.
 - Separate accounts for the VPN operator (`exedev`) and OpenClaw (`openclaw`). Only the operator needs Docker and the WireGuard files.
-- The [CloudBox VPN helper](../../cloud-box/cb-vpn/scripts/vpn.py) adapted for this VM, installed at `~/.local/share/scout-vpn/scripts/vpn.py` under the operator account. Its host guard must match the target, its state directory must be `~/.local/state/scout-vpn`, and its Compose project must match the running Gluetun instance. Check `vpn status` and `vpn countries` first. Device provisioning and directory refresh are operator tasks.
+- The [shared VPN helper](../../shared/mullvad/README.md) with the `openclaw` profile. For first setup, run `../../shared/mullvad/install.sh openclaw EXPECTED_HOSTNAME` from this directory as the operator. Connect and refresh the server directory before installing the service. The operator retains control of device provisioning.
 - A separate `mullvad` Chrome profile restricted to the loopback proxy, with no direct egress. Verify this independently. The plugin cannot enforce how other tools access the internet.
 
 ## Install
 
-Review the source before installing. From this directory on the target VM, run `./install.sh EXPECTED_HOSTNAME` as the VPN operator, replacing the argument with the intended short hostname. The installer copies the service and plugin into root-owned locations and starts the Unix socket.
+Review the source before installing. From this directory on the target VM, run `./install.sh EXPECTED_HOSTNAME` as the VPN operator, replacing the argument with the intended short hostname. The installer updates the shared helper in place, copies the service and plugin into root-owned locations and starts the Unix socket.
 
 As the OpenClaw account, register the local plugin during a maintenance window. Stopping the Gateway can close managed browser tabs. This example assumes an existing nonempty global tool allowlist with browser access. It preserves the other entries.
 
