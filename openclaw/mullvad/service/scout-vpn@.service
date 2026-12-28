@@ -1,0 +1,20 @@
+[Unit]
+Description=Handle one Mullvad browser request
+
+[Service]
+User=exedev
+Group=exedev
+ExecStart=/usr/bin/python3 -I -B /opt/scout-vpn/bridge.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=300
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/exedev/.local/state/scout-vpn
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32

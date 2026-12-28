@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenClaw Mullvad control socket
+
+[Socket]
+ListenStream=/run/scout-vpn.sock
+SocketUser=root
+SocketGroup=openclaw
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
