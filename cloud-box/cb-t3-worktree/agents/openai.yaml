@@ -1,0 +1,7 @@
+interface:
+  display_name: "CB T3 Worktree"
+  short_description: "Move this T3 conversation into its own worktree"
+  default_prompt: "Use $cb-t3-worktree to move this conversation into a new worktree from main, verify the move and stop before implementation."
+
+policy:
+  allow_implicit_invocation: false
